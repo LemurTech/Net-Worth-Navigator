@@ -143,12 +143,25 @@ class Test401kPercentBreakdown:
             simulation_start_year=2026,
             assumptions={"inflation": 0.0},
         )
-        # 50% of 500K = 250K, capped at $23,500
-        assert breakdown["employee_401k_capped"] == pytest.approx(23_500.0)
-        assert breakdown["irs_401k_limit"] == pytest.approx(23_500.0)
+        # 50% of 500K = 250K, capped at $24,500 (2026 limit, under 50)
+        assert breakdown["employee_401k_capped"] == pytest.approx(24_500.0)
+        assert breakdown["irs_401k_limit"] == pytest.approx(24_500.0)
+
+    def test_irs_401k_limit_year_and_age_bands(self):
+        """Deferral limits are year-indexed with a larger catch-up band at ages 60-63."""
+        # 2026, age 59 (born 1967) → 24,500 + 8,000
+        assert model._irs_401k_limit({"dob": "1967-03-22"}, 2026) == pytest.approx(32_500.0)
+        # 2027, age 60 → 25,500 + 11,750 super catch-up
+        assert model._irs_401k_limit({"dob": "1967-03-22"}, 2027) == pytest.approx(37_250.0)
+        # 2028, age 61 → still super catch-up band (clamped to 2027 limits)
+        assert model._irs_401k_limit({"dob": "1967-03-22"}, 2028) == pytest.approx(37_250.0)
+        # 2035, age 68 → back to the standard catch-up: 25,500 + 8,500
+        assert model._irs_401k_limit({"dob": "1967-03-22"}, 2035) == pytest.approx(34_000.0)
+        # 2025, age 58 → 23,500 + 7,500
+        assert model._irs_401k_limit({"dob": "1967-03-22"}, 2025) == pytest.approx(31_000.0)
 
     def test_irs_total_limit_enforced_with_employer_match(self):
-        """Employee + employer match cannot exceed $69,000 total limit."""
+        """Employee + employer match cannot exceed the 415(c) total limit (2026: $72,000)."""
         breakdown = model._person_retirement_contribution_breakdown(
             {
                 "contribution_method": "percent_of_gross",
@@ -161,12 +174,12 @@ class Test401kPercentBreakdown:
             simulation_start_year=2026,
             assumptions={"inflation": 0.0},
         )
-        # Employee raw: 250K, capped at $23,500 (employee deferral)
+        # Employee raw: 250K, capped at $24,500 (2026 employee deferral)
         # Employer: 50,000
-        # Total: 73,500 > 69,000 → scale employee down
-        # Allowed employee: 69,000 - 50,000 = 19,000
+        # Total: 74,500 > 72,000 → scale employee down
+        # Allowed employee: 72,000 - 50,000 = 22,000
         employee_total = breakdown["trad_ira"] + breakdown["roth"]
-        assert employee_total == pytest.approx(19_000.0)
+        assert employee_total == pytest.approx(22_000.0)
         assert (
             breakdown["employer_match_trad_ira"] + breakdown["employer_match_roth"]
         ) == pytest.approx(50_000.0)
@@ -238,15 +251,15 @@ class TestContributionChangePercent:
                 "_person_key": "person1",
                 "contribution_method": "flat",
                 "annual_401k_contribution": 24_225,
-                "dob": "1980-01-01",  # 48 years old in 2028, under catch-up age → $23,500 limit
+                "dob": "1980-01-01",  # 48 years old in 2028, under catch-up age → clamped 2027 base limit $25,500
             },
             year=2028,
             simulation_start_year=2026,
             assumptions={"inflation": 0.0},
             events=events,
         )
-        # Flat mode still works, capped at IRS employee limit (younger than 50, no catch-up)
-        assert breakdown["employee_401k_capped"] == pytest.approx(23_500.0)
+        # Flat mode still works and percent-mode event is ignored: 24,225 < 25,500 limit → unchanged
+        assert breakdown["employee_401k_capped"] == pytest.approx(24_225.0)
 
 
 class TestResolveContributionMethod:
@@ -438,7 +451,7 @@ class TestContributionChangeDeltas:
              "dob": "1980-01-01"},
             year=2028, simulation_start_year=2026,
             assumptions={"inflation": 0.0}, events=events)
-        assert breakdown["employee_401k_capped"] == pytest.approx(23_500.0)
+        assert breakdown["employee_401k_capped"] == pytest.approx(25_500.0)
 
     def test_ira_delta(self):
         events = [
@@ -477,7 +490,7 @@ class TestContributionChangeDeltas:
              "annual_401k_contribution": 20_000, "dob": "1980-01-01"},
             year=2028, simulation_start_year=2026,
             assumptions={"inflation": 0.0}, events=events)
-        assert breakdown["employee_401k_capped"] == pytest.approx(23_500.0)
+        assert breakdown["employee_401k_capped"] == pytest.approx(25_500.0)
 
     def test_delta_compounds_with_growth(self):
         events = [

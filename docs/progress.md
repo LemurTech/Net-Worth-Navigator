@@ -3,6 +3,21 @@
 All notable shipped changes and decisions are logged here. Newest at top.
 Entries belong under a `## YYYY-MM-DD` date header. The `## [Unreleased]` pattern is retired.
 
+## 2026-12-28 (Year-indexed IRS 401(k) limits + age 60–63 catch-up band)
+
+### Fixed
+
+- **401(k) limits were hardcoded to 2025 values for every projection year.** `src/model.py` now uses a year-indexed `_IRS_401K_LIMITS` table — 2025: $23,500 base / $7,500 catch-up / $11,250 super catch-up / $70,000 415(c); 2026: $24,500 / $8,000 / $11,250 / $72,000; 2027: $25,500 / $8,500 / $11,750 / $75,000 — clamping to the latest published year for 2028+. Added `_irs_401k_catchup_amount()` (age 50+ catch-up, larger band at ages 60–63) and made the 415(c) total per-person/year (`limits["total"] + catch-up`, since catch-up is excluded from 415(c)). Removed `_IRS_401K_LIMIT_BASE`, `_IRS_401K_CATCHUP_EXTRA`, `_IRS_401K_TOTAL_LIMIT`.
+
+### Tests
+
+- Updated `tests/test_401k_percent.py` expectations for the year-indexed limits (2026 → $24,500; 2028 → clamped $25,500; 415(c) 2026 → $72,000) and added `test_irs_401k_limit_year_and_age_bands` covering 2025/2026/2027/2028/2035 for a 1967-born person. Full suite: 248 passed, 1 skipped.
+
+### Notes
+
+- Local (gitignored) scenario configs: `annual_401k_employer_match_max_percent` 0.06 → 0.05 (observed employer match is 5.0% of eligible pay with an annual true-up). Git-tracked `sample*` / `starter*` templates left unchanged.
+- Re-rendered with `run.py --offline` (all scenarios) and deployed to `/srv/web-projects/finances/`.
+
 ## 2026-08-27 (Raw TOML social security paste lost on Save)
 
 ### Fixed

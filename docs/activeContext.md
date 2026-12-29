@@ -1,6 +1,6 @@
 # Active Context — Net Worth Navigator
 
-**Last updated:** 2026-08-09
+**Last updated:** 2026-12-28
 **Status:** v2.0 — Event-driven timeline. Phase 3c complete: edit, delete, sort.
            TOML cleanup complete: comment stripping, blank-line normalization, migration script.
            Social Security benefit resolution now live/derived, not stored. Dead synthesis code removed.
@@ -8,6 +8,12 @@
 ---
 
 ## Current Work
+
+### Year-indexed 401(k) limits (2026-12-28)
+
+- Replaced the 2025-hardcoded 401(k) limit constants in `src/model.py` with a year-indexed table (2025–2027, clamped to the latest published year for later years) and added the SECURE 2.0 age 60–63 catch-up band. For a 1967-born person the 2027 limit is now $25,500 + $11,750 = $37,250 (was $31,000). The 415(c) total limit is per-person/year and adds the catch-up allowance (catch-up is excluded from 415(c)).
+- Local (gitignored) scenario configs: `annual_401k_employer_match_max_percent` 0.06 → 0.05, matching the observed Rogue CU employer match (5.0% of eligible pay, annual true-up). Git-tracked sample/starter templates left at 0.06 on purpose.
+- Re-rendered all scenarios with `run.py --offline` and deployed; full test suite 248 passed, 1 skipped.
 
 ### README v2 announcement (2026-08-09)
 

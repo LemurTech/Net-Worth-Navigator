@@ -1410,14 +1410,23 @@ def _resolve_current_contribution_percent(
     return min(contrib_pct + contrib_escalation * years_elapsed, contrib_max)
 
 
-# ── IRS 401(k) contribution limits (2025 baseline) ────────────────────────────
-# Employee-only elective deferral limits.  Catch-up applies at age 50+.
-# These are intentionally not config-driven — they are IRS-determined floors,
-# not household choices.  Update when the IRS adjusts them.
-_IRS_401K_LIMIT_BASE = 23_500      # 2025 employee deferral limit
-_IRS_401K_CATCHUP_EXTRA = 7_500    # 2025 catch-up add-on (age ≥ 50)
+# ── IRS 401(k) contribution limits (year-indexed) ────────────────────────────
+# Employee-only elective deferral limits.  Catch-up applies at age 50+; the
+# SECURE 2.0 "super catch-up" applies at ages 60-63.  These are intentionally
+# not config-driven — they are IRS-determined floors, not household choices.
+# Years outside the table clamp to the nearest published year (the latest
+# values apply to all future years — conservative for projections).
+#   402(g) elective deferral / age 50+ catch-up / age 60-63 catch-up / 415(c) total
+#   2025: 23,500 / 7,500 / 11,250 / 70,000
+#   2026: 24,500 / 8,000 / 11,250 / 72,000
+#   2027: 25,500 / 8,500 / 11,750 / 75,000
+_IRS_401K_LIMITS: dict[int, dict[str, float]] = {
+    2025: {"base": 23_500.0, "catchup": 7_500.0, "super_catchup": 11_250.0, "total": 70_000.0},
+    2026: {"base": 24_500.0, "catchup": 8_000.0, "super_catchup": 11_250.0, "total": 72_000.0},
+    2027: {"base": 25_500.0, "catchup": 8_500.0, "super_catchup": 11_750.0, "total": 75_000.0},
+}
 _IRS_401K_CATCHUP_AGE = 50
-_IRS_401K_TOTAL_LIMIT = 69_000     # 2025 combined employee + employer limit
+_IRS_401K_SUPER_CATCHUP_AGES = (60, 63)
 
 # ── IRS Roth IRA contribution limits (2025 baseline) ───────────────────────────
 # Per-person annual limit.  Catch-up applies at age 50+, matching the 401k rule.
@@ -1427,17 +1436,35 @@ _IRS_ROTH_IRA_CATCHUP_EXTRA = 1_000    # 2025 catch-up add-on (age ≥ 50)
 _IRS_ROTH_IRA_CATCHUP_AGE = 50
 
 
-def _irs_401k_limit(person: dict, year: int) -> float:
-    """Return the IRS employee elective deferral limit for this person and year."""
+def _irs_401k_limits_for_year(year: int) -> dict[str, float]:
+    """Return the IRS 401(k) limit set for ``year``, clamped to published years."""
+    try:
+        key = int(year)
+    except (TypeError, ValueError):
+        key = max(_IRS_401K_LIMITS)
+    lo, hi = min(_IRS_401K_LIMITS), max(_IRS_401K_LIMITS)
+    return _IRS_401K_LIMITS[min(max(key, lo), hi)]
+
+
+def _irs_401k_catchup_amount(person: dict, year: int) -> float:
+    """Return this person's catch-up allowance (0 under 50; larger band at 60-63)."""
     try:
         dob_year = int(str(person.get("dob", "1970-01-01")).split("-")[0])
     except (ValueError, TypeError):
         dob_year = year - 40  # safe fallback — assume under catch-up age
     age = year - dob_year
-    base = float(_IRS_401K_LIMIT_BASE)
-    if age >= _IRS_401K_CATCHUP_AGE:
-        base += float(_IRS_401K_CATCHUP_EXTRA)
-    return base
+    if age < _IRS_401K_CATCHUP_AGE:
+        return 0.0
+    limits = _irs_401k_limits_for_year(year)
+    lo, hi = _IRS_401K_SUPER_CATCHUP_AGES
+    if lo <= age <= hi:
+        return float(limits["super_catchup"])
+    return float(limits["catchup"])
+
+
+def _irs_401k_limit(person: dict, year: int) -> float:
+    """Return the IRS employee elective deferral limit for this person and year."""
+    return float(_irs_401k_limits_for_year(year)["base"]) + _irs_401k_catchup_amount(person, year)
 
 
 def _roth_ira_limit(person: dict, year: int) -> float:
@@ -1724,14 +1751,18 @@ def _person_retirement_contribution_breakdown(
         else:
             match_breakdown[bucket_401k] += employer_match
 
-    # ── IRS total limit (employee + employer) ─────────────────────────────────
+    # ── IRS total limit (415(c): employee + employer; catch-up excluded) ──────
+    total_limit = (
+        float(_irs_401k_limits_for_year(year)["total"])
+        + _irs_401k_catchup_amount(person, year)
+    )
     total_employee = breakdown["trad_ira"] + breakdown["roth"]
     total_match = match_breakdown["trad_ira"] + match_breakdown["roth"]
     total_combined = total_employee + total_match
     employee_over_total = 0.0
-    if total_combined > _IRS_401K_TOTAL_LIMIT > 0:
+    if total_combined > total_limit > 0:
         # Scale down employee contribution to fit under total limit
-        allowed_employee = max(0.0, _IRS_401K_TOTAL_LIMIT - total_match)
+        allowed_employee = max(0.0, total_limit - total_match)
         if total_employee > 0:
             scale = allowed_employee / total_employee
             for bucket in ("trad_ira", "roth"):
@@ -1748,7 +1779,7 @@ def _person_retirement_contribution_breakdown(
         "employee_401k_uncapped": max(0.0, raw_401k),
         "employee_401k_capped": annual_401k,
         "irs_401k_limit": irs_limit,
-        "irs_total_limit": _IRS_401K_TOTAL_LIMIT,
+        "irs_total_limit": total_limit,
         "employee_over_total_limit": employee_over_total,
     }
 
