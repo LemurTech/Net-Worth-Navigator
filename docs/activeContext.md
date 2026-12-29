@@ -267,6 +267,10 @@ When selecting a sample/Manual Entry scenario and clicking the Accounts tab, the
 
 ## Features Under Consideration
 
+### Queued modeling changes
+
+- **Bonus-inclusive 401(k) match compensation** (proposed 2026-12-28) — add per-person `bonus_percent_of_gross` (default 0.0), used in the `percent_of_gross` employer-match base only, plus a Setup Panel field. Employer match is **5% of eligible pay with an annual true-up** (2025: $6,405.22 = 5.0% of $128,104.40); bonus pay (~5.6–5.7% of salary, 2025–2026) is matchable, so the model's salary-only base understates 2026 match by ~$324. Plan: [2026-12-28-bonus-percent-of-gross-401k-match.md](plans/2026-12-28-bonus-percent-of-gross-401k-match.md).
+
 ### Feature gaps
 
 - `resolve_state_tax_system()` in `src/tax_model.py` — Maryland's county-level income tax (1.75%-3.2%) is not modeled. State-only brackets provide a useful approximation.

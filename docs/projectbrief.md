@@ -47,6 +47,7 @@ Out of scope (V1):
 - structured editor sections for simple config fields (if raw TOML becomes a usability bottleneck)
 - multi-scenario side-by-side comparison
 - Streamlit-style live reload only if the static-editor loop becomes too limiting
+- 401(k) matchable compensation: per-person `bonus_percent_of_gross` (match base + Setup Panel field) — [plan](plans/2026-12-28-bonus-percent-of-gross-401k-match.md)
 
 ## Success Criteria
 
